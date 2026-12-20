@@ -8,7 +8,7 @@ public static class ChunkSerializer {
     private const uint ChunkMagic =
         0x48435956;
 
-    private const byte DensityEncoding = 0;
+    private const byte RawDensityEncoding = 0;
 
     private const int HeaderBytes = 29;
 
@@ -22,8 +22,10 @@ public static class ChunkSerializer {
         string directory =
             Path.GetDirectoryName(path);
 
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
+        if (!string.IsNullOrEmpty(directory)) {
+            Directory.CreateDirectory(
+                directory);
+        }
 
         using FileStream stream =
             new FileStream(
@@ -43,14 +45,24 @@ public static class ChunkSerializer {
         writer.Write(coordinate.z);
 
         writer.Write(data.CellsPerAxis);
-        writer.Write(DensityEncoding);
+        writer.Write(RawDensityEncoding);
         writer.Write(data.SampleCount);
 
-        for (int z = 0; z < data.SamplesPerAxis; z++) {
-            for (int y = 0; y < data.SamplesPerAxis; y++) {
-                for (int x = 0; x < data.SamplesPerAxis; x++) {
+        for (int z = 0;
+             z < data.SamplesPerAxis;
+             z++) {
+            for (int y = 0;
+                 y < data.SamplesPerAxis;
+                 y++) {
+                for (int x = 0;
+                     x < data.SamplesPerAxis;
+                     x++) {
                     writer.Write(
-                        unchecked((byte) data.Get(x, y, z)));
+                        unchecked(
+                            (byte) data.Get(
+                                x,
+                                y,
+                                z)));
                 }
             }
         }
@@ -58,16 +70,7 @@ public static class ChunkSerializer {
 
     public static ChunkDensityData Read(
         string path,
-        Vector3Int expectedCoordinate,
-        int expectedCells) {
-        int samplesPerAxis =
-            expectedCells + 1;
-
-        int expectedSamples =
-            samplesPerAxis *
-            samplesPerAxis *
-            samplesPerAxis;
-
+        out Vector3Int coordinate) {
         using FileStream stream =
             new FileStream(
                 path,
@@ -78,10 +81,9 @@ public static class ChunkSerializer {
         using BinaryReader reader =
             new BinaryReader(stream);
 
-        if (stream.Length !=
-            HeaderBytes + expectedSamples) {
+        if (stream.Length < HeaderBytes) {
             throw new InvalidDataException(
-                $"Unexpected chunk file size: {path}");
+                $"Chunk file is too small: {path}");
         }
 
         if (reader.ReadUInt32() != ChunkMagic) {
@@ -94,10 +96,11 @@ public static class ChunkSerializer {
                 $"Unsupported chunk format: {path}");
         }
 
-        var coordinate = new Vector3Int(
-            reader.ReadInt32(),
-            reader.ReadInt32(),
-            reader.ReadInt32());
+        coordinate =
+            new Vector3Int(
+                reader.ReadInt32(),
+                reader.ReadInt32(),
+                reader.ReadInt32());
 
         int cells =
             reader.ReadInt32();
@@ -108,24 +111,52 @@ public static class ChunkSerializer {
         int sampleCount =
             reader.ReadInt32();
 
-        if (coordinate != expectedCoordinate ||
-            cells != expectedCells ||
-            encoding != DensityEncoding ||
-            sampleCount != expectedSamples) {
+        if (cells < 1 || cells > 128) {
             throw new InvalidDataException(
-                $"Chunk header mismatch: {path}");
+                $"Invalid chunk dimensions: {path}");
+        }
+
+        if (encoding != RawDensityEncoding) {
+            throw new InvalidDataException(
+                $"Unsupported density encoding: {path}");
+        }
+
+        int samplesPerAxis =
+            cells + 1;
+
+        int expectedSamples =
+            samplesPerAxis *
+            samplesPerAxis *
+            samplesPerAxis;
+
+        if (sampleCount != expectedSamples) {
+            throw new InvalidDataException(
+                $"Invalid sample count: {path}");
+        }
+
+        if (stream.Length !=
+            HeaderBytes + expectedSamples) {
+            throw new InvalidDataException(
+                $"Unexpected chunk file size: {path}");
         }
 
         var data =
             new ChunkDensityData(cells);
 
-        for (int z = 0; z < samplesPerAxis; z++) {
-            for (int y = 0; y < samplesPerAxis; y++) {
-                for (int x = 0; x < samplesPerAxis; x++) {
+        for (int z = 0;
+             z < samplesPerAxis;
+             z++) {
+            for (int y = 0;
+                 y < samplesPerAxis;
+                 y++) {
+                for (int x = 0;
+                     x < samplesPerAxis;
+                     x++) {
                     sbyte density =
                         reader.ReadSByte();
 
-                    if (density == sbyte.MinValue) {
+                    if (density ==
+                        sbyte.MinValue) {
                         throw new InvalidDataException(
                             $"Unsupported density -128: {path}");
                     }

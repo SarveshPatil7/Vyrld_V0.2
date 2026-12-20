@@ -4,11 +4,12 @@ using WorldOfKamish.Terrain;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
-public class Chunk : MonoBehaviour
-{
+public sealed class Chunk : MonoBehaviour {
     public Vector3Int Coordinate { get; private set; }
     public ChunkDensityData Density { get; private set; }
     public float SampleSpacing { get; private set; }
+
+    public bool IsChanged { get; private set; }
 
     public int VertexCount =>
         generatedMesh != null ? generatedMesh.vertexCount : 0;
@@ -22,9 +23,10 @@ public class Chunk : MonoBehaviour
         float sampleSpacing,
         Material material,
         TerrainMesher mesher) {
-        if (Density != null)
+        if (Density != null) {
             throw new InvalidOperationException(
                 "This chunk has already been initialized.");
+        }
 
         if (density == null)
             throw new ArgumentNullException(nameof(density));
@@ -45,34 +47,58 @@ public class Chunk : MonoBehaviour
         Coordinate = coordinate;
         Density = density;
         SampleSpacing = sampleSpacing;
+        IsChanged = false;
 
-        float chunkSize = density.CellsPerAxis * sampleSpacing;
+        float chunkSize =
+            density.CellsPerAxis * sampleSpacing;
 
-        transform.localPosition = (Vector3) coordinate * chunkSize;
-        transform.localRotation = Quaternion.identity;
-        transform.localScale = Vector3.one;
+        transform.localPosition =
+            (Vector3) coordinate * chunkSize;
 
-        meshFilter = GetComponent<MeshFilter>();
+        transform.localRotation =
+            Quaternion.identity;
 
-        GetComponent<MeshRenderer>().sharedMaterial = material;
+        transform.localScale =
+            Vector3.one;
+
+        meshFilter =
+            GetComponent<MeshFilter>();
+
+        GetComponent<MeshRenderer>()
+            .sharedMaterial = material;
 
         generatedMesh = new Mesh {
             name = $"Terrain Mesh {coordinate}"
         };
 
         RebuildMesh(mesher);
-        meshFilter.sharedMesh = generatedMesh;
+
+        meshFilter.sharedMesh =
+            generatedMesh;
     }
 
     public void RebuildMesh(TerrainMesher mesher) {
-        if (Density == null || generatedMesh == null)
+        if (Density == null ||
+            generatedMesh == null) {
             throw new InvalidOperationException(
                 "Initialize the chunk before rebuilding it.");
+        }
 
         if (mesher == null)
             throw new ArgumentNullException(nameof(mesher));
 
-        mesher.Build(Density, SampleSpacing, generatedMesh);
+        mesher.Build(
+            Density,
+            SampleSpacing,
+            generatedMesh);
+    }
+
+    public void MarkChanged() {
+        IsChanged = true;
+    }
+
+    public void MarkSaved() {
+        IsChanged = false;
     }
 
     public void ReleaseMesh() {
@@ -100,19 +126,30 @@ public class Chunk : MonoBehaviour
         if (Density == null)
             return;
 
-        Matrix4x4 previousMatrix = Gizmos.matrix;
-        Color previousColor = Gizmos.color;
+        Matrix4x4 previousMatrix =
+            Gizmos.matrix;
 
-        Gizmos.matrix = transform.localToWorldMatrix;
-        Gizmos.color = Color.yellow;
+        Color previousColor =
+            Gizmos.color;
 
-        float size = Density.CellsPerAxis * SampleSpacing;
+        Gizmos.matrix =
+            transform.localToWorldMatrix;
+
+        Gizmos.color =
+            Color.yellow;
+
+        float size =
+            Density.CellsPerAxis *
+            SampleSpacing;
 
         Gizmos.DrawWireCube(
             Vector3.one * (size * 0.5f),
             Vector3.one * size);
 
-        Gizmos.matrix = previousMatrix;
-        Gizmos.color = previousColor;
+        Gizmos.matrix =
+            previousMatrix;
+
+        Gizmos.color =
+            previousColor;
     }
 }

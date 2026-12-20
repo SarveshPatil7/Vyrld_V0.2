@@ -1,77 +1,82 @@
 using System;
-using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using WorldOfKamish.Terrain;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(ChunkSettings))]
-[RequireComponent(typeof(ChunkGenerator))]
 public sealed class ChunkCreator : MonoBehaviour {
+    [Header("Rendering")]
+
+    [SerializeField]
+    private Material terrainMaterial;
+
+    [Header("New Chunk")]
+
+    [SerializeField]
+    private float flatSurfaceHeight = 8f;
+
+    [SerializeField, Min(0.01f)]
+    private float densityUnitsPerCell = 32f;
+
     private readonly TerrainMesher mesher =
         new TerrainMesher();
 
-    public Dictionary<Vector3Int, Chunk> CreateGeneratedRegion(
-        Vector3Int center,
-        Vector3Int counts,
-        Material material) {
-        if (counts.x < 1 ||
-            counts.y < 1 ||
-            counts.z < 1) {
-            throw new ArgumentOutOfRangeException(
-                nameof(counts));
-        }
+    public Chunk CreateFlatChunk(
+        Vector3Int coordinate) {
+        ChunkSettings settings =
+            GetComponent<ChunkSettings>();
 
-        var result =
-            new Dictionary<Vector3Int, Chunk>();
+        var density =
+            new ChunkDensityData(
+                settings.CellsPerAxis);
 
-        Vector3Int first = center -
-            new Vector3Int(
-                counts.x / 2,
-                counts.y / 2,
-                counts.z / 2);
+        int originSampleY =
+            coordinate.y *
+            settings.CellsPerAxis;
 
-        ChunkGenerator generator =
-            GetComponent<ChunkGenerator>();
+        FlatTerrainGenerator.Fill(
+            density,
+            originSampleY,
+            settings.CellSize,
+            flatSurfaceHeight,
+            densityUnitsPerCell);
 
-        for (int z = 0; z < counts.z; z++) {
-            for (int y = 0; y < counts.y; y++) {
-                for (int x = 0; x < counts.x; x++) {
-                    Vector3Int coordinate =
-                        first + new Vector3Int(x, y, z);
+        Chunk chunk =
+            CreateChunk(
+                coordinate,
+                density);
 
-                    ChunkDensityData density =
-                        generator.Generate(coordinate);
+        chunk.MarkDirty();
 
-                    Chunk chunk = CreateChunk(
-                        coordinate,
-                        density,
-                        material);
-
-                    result.Add(
-                        coordinate,
-                        chunk);
-                }
-            }
-        }
-
-        return result;
+        return chunk;
     }
 
     public Chunk CreateChunk(
         Vector3Int coordinate,
-        ChunkDensityData density,
-        Material material) {
+        ChunkDensityData density) {
         if (density == null)
             throw new ArgumentNullException(nameof(density));
 
-        if (material == null)
-            throw new ArgumentNullException(nameof(material));
+        if (terrainMaterial == null) {
+            throw new InvalidOperationException(
+                "Assign a terrain material to ChunkCreator.");
+        }
 
         ChunkSettings settings =
             GetComponent<ChunkSettings>();
 
-        var chunkObject = new GameObject(
-            $"Chunk ({coordinate.x}, {coordinate.y}, {coordinate.z})");
+        if (density.CellsPerAxis !=
+            settings.CellsPerAxis) {
+            throw new InvalidOperationException(
+                "Chunk density dimensions do not match ChunkSettings.");
+        }
+
+        var chunkObject =
+            new GameObject(
+                $"Chunk ({coordinate.x}, " +
+                $"{coordinate.y}, " +
+                $"{coordinate.z})");
 
         chunkObject.transform.SetParent(
             transform,
@@ -85,7 +90,7 @@ public sealed class ChunkCreator : MonoBehaviour {
                 coordinate,
                 density,
                 settings.CellSize,
-                material,
+                terrainMaterial,
                 mesher);
 
             return chunk;
@@ -98,5 +103,22 @@ public sealed class ChunkCreator : MonoBehaviour {
 
             throw;
         }
+    }
+
+    private void OnValidate() {
+        if (float.IsNaN(flatSurfaceHeight) ||
+            float.IsInfinity(flatSurfaceHeight)) {
+            flatSurfaceHeight = 8f;
+        }
+
+        if (float.IsNaN(densityUnitsPerCell) ||
+            float.IsInfinity(densityUnitsPerCell)) {
+            densityUnitsPerCell = 32f;
+        }
+
+        densityUnitsPerCell =
+            Mathf.Max(
+                0.01f,
+                densityUnitsPerCell);
     }
 }
