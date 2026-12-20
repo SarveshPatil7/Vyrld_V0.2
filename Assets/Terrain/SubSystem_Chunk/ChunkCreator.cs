@@ -22,18 +22,17 @@ public sealed class ChunkCreator : MonoBehaviour {
     private readonly TerrainMesher mesher =
         new TerrainMesher();
 
-    public Chunk CreateFlatChunk(
-        Vector3Int coordinate) {
-        ChunkSettings settings =
-            GetComponent<ChunkSettings>();
+    public Chunk CreateFlatChunk(Vector3Int coordinate) {
+        ChunkSettings settings = GetComponent<ChunkSettings>();
 
-        var density =
-            new ChunkDensityData(
-                settings.CellsPerAxis);
+        ChunkDensityEditor editor = GetComponent<ChunkDensityEditor>();
 
-        int originSampleY =
-            coordinate.y *
-            settings.CellsPerAxis;
+        if (editor == null)
+            throw new InvalidOperationException("ChunkDensityEditor is required for boundary inheritance.");
+
+        var density = new ChunkDensityData(settings.CellsPerAxis);
+
+        int originSampleY = coordinate.y * settings.CellsPerAxis;
 
         FlatTerrainGenerator.Fill(
             density,
@@ -42,12 +41,11 @@ public sealed class ChunkCreator : MonoBehaviour {
             flatSurfaceHeight,
             densityUnitsPerCell);
 
-        Chunk chunk =
-            CreateChunk(
-                coordinate,
-                density);
+        editor.InheritBoundarySamples(coordinate, density);
 
-        chunk.MarkDirty();
+        Chunk chunk = CreateChunk(coordinate, density);
+
+        chunk.MarkChanged();
 
         return chunk;
     }
